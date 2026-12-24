@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_animate/flutter_animate.dart';
@@ -134,7 +135,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                   const SizedBox(height: 14),
                   _field(controller: _passCtrl, hint: 'Password', icon: Icons.lock_outline_rounded, obscure: true),
-                  const SizedBox(height: 6),
+                  if (!_isSignUp)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _loading ? null : _showForgotPasswordSheet,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(color: AppColors.primaryLight, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 6),
 
                   if (_error != null) ...[
                     const SizedBox(height: 8),
@@ -235,6 +253,158 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       decoration: InputDecoration(
         hintText: hint,
         prefixIcon: Icon(icon, color: AppColors.textTertiary, size: 20),
+      ),
+    );
+  }
+
+  Future<void> _showForgotPasswordSheet() async {
+    final sentEmail = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _ForgotPasswordSheet(
+        initialEmail: _emailCtrl.text.trim(),
+        onSendResetEmail: (email) => ref.read(authServiceProvider).sendPasswordResetEmail(email),
+      ),
+    );
+
+    if (sentEmail != null && mounted) {
+      if (_emailCtrl.text.trim().isEmpty) {
+        _emailCtrl.text = sentEmail;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Password reset email sent to $sentEmail. Check your inbox.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    }
+  }
+}
+
+class _ForgotPasswordSheet extends StatefulWidget {
+  final String initialEmail;
+  final Future<void> Function(String email) onSendResetEmail;
+
+  const _ForgotPasswordSheet({required this.initialEmail, required this.onSendResetEmail});
+
+  @override
+  State<_ForgotPasswordSheet> createState() => _ForgotPasswordSheetState();
+}
+
+class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
+  late final TextEditingController _emailCtrl;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailCtrl = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  String _mapError(Object error) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'invalid-email':
+          return 'Please enter a valid email address.';
+        case 'user-not-found':
+          return 'No account found with this email.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please try again later.';
+        case 'network-request-failed':
+          return 'Network error. Check your connection and try again.';
+        default:
+          return error.message ?? 'Could not send reset email.';
+      }
+    }
+    return error.toString().replaceAll('Exception: ', '');
+  }
+
+  Future<void> _send() async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+      setState(() => _error = 'Please enter a valid email address.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await widget.onSendResetEmail(email);
+      if (mounted) Navigator.pop(context, email);
+    } catch (e) {
+      if (mounted) setState(() => _error = _mapError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, 16, 24, MediaQuery.of(context).viewInsets.bottom + 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Reset password',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Enter your email address and we\'ll send you a link to reset your password.',
+            style: TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.4),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            autofocus: widget.initialEmail.isEmpty,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _loading ? null : _send(),
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+            decoration: const InputDecoration(
+              hintText: 'Email',
+              prefixIcon: Icon(Icons.email_outlined, color: AppColors.textTertiary, size: 20),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+              ),
+              child: Text(_error!, style: const TextStyle(color: AppColors.error, fontSize: 13)),
+            ),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: GradientButton(label: 'Send Reset Link', loading: _loading, onTap: _send),
+          ),
+        ],
       ),
     );
   }

@@ -5,8 +5,9 @@ import 'package:nowplaying/features/period_tracker/domain/period_tracker_model.d
 
 class PeriodInsightsSection extends StatelessWidget {
   final List<PeriodLogModel> logs;
+  final VoidCallback? onViewLogs;
 
-  const PeriodInsightsSection({super.key, required this.logs});
+  const PeriodInsightsSection({super.key, required this.logs, this.onViewLogs});
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +17,9 @@ class PeriodInsightsSection extends StatelessWidget {
     if (logs.length >= 2) {
       int totalDays = 0;
       for (int i = 0; i < logs.length - 1; i++) {
-        totalDays += logs[i].startDate.difference(logs[i + 1].startDate).inDays;
+        final newer = DateTime(logs[i].startDate.year, logs[i].startDate.month, logs[i].startDate.day);
+        final older = DateTime(logs[i + 1].startDate.year, logs[i + 1].startDate.month, logs[i + 1].startDate.day);
+        totalDays += newer.difference(older).inDays;
       }
       avgLength = totalDays / (logs.length - 1);
     }
@@ -24,7 +27,24 @@ class PeriodInsightsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Insights', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Insights', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            if (onViewLogs != null)
+              TextButton.icon(
+                onPressed: onViewLogs,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFE91E8C),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Text('View all logs', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                label: const Icon(Icons.chevron_right_rounded, size: 18),
+              ),
+          ],
+        ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(20),
@@ -35,7 +55,29 @@ class PeriodInsightsSection extends StatelessWidget {
           ),
           child: Column(
             children: [
-              _InsightRow(label: 'Previous cycles', value: logs.length.toString()),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: onViewLogs,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Previous cycles', style: TextStyle(color: AppColors.textSecondary)),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(logs.length.toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if (onViewLogs != null) ...[
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.textTertiary),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const Divider(height: 24),
               _InsightRow(label: 'Average cycle length', value: '${avgLength.toStringAsFixed(1)} days'),
               const Divider(height: 24),

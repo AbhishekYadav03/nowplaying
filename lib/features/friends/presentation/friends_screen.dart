@@ -119,14 +119,6 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Friends'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            onPressed: () {
-              // TODO: QR Scanner
-            },
-          ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),

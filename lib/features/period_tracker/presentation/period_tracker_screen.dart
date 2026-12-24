@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nowplaying/core/theme/theme.dart';
 import 'package:nowplaying/features/period_tracker/domain/period_logic.dart';
 import 'package:nowplaying/features/period_tracker/domain/period_tracker_model.dart';
+import 'package:nowplaying/features/period_tracker/presentation/period_logs_screen.dart';
 import 'package:nowplaying/features/period_tracker/presentation/widgets/cycle_mood_section.dart';
 import 'package:nowplaying/features/period_tracker/presentation/widgets/period_calendar.dart';
 import 'package:nowplaying/features/period_tracker/presentation/widgets/period_dashboard.dart';
@@ -36,6 +37,15 @@ class _PeriodTrackerScreenState extends ConsumerState<PeriodTrackerScreen> {
     await ref.read(periodTrackerStreamProvider(widget.userId).future).catchError((_) => null);
   }
 
+  void _openLogsScreen() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PeriodLogsScreen(userId: widget.userId, userName: widget.userName),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUserAsync = ref.watch(userStreamProvider(_myUid));
@@ -46,13 +56,20 @@ class _PeriodTrackerScreenState extends ConsumerState<PeriodTrackerScreen> {
       appBar: AppBar(
         title: Text(_isOwnTracker ? 'My Period Tracker' : "${widget.userName}'s Tracker"),
         actions: [
-          if (currentUserAsync.value != null)
+          if (currentUserAsync.value != null) ...[
+            _LogsAction(
+              userId: widget.userId,
+              isOwnTracker: _isOwnTracker,
+              currentUser: currentUserAsync.value!,
+              onPressed: _openLogsScreen,
+            ),
             _SettingsAction(
               userId: widget.userId,
               isOwnTracker: _isOwnTracker,
               currentUser: currentUserAsync.value!,
               onPressed: () => _showSettingsSheet(context),
             ),
+          ],
         ],
       ),
       body: RefreshIndicator(
@@ -100,7 +117,7 @@ class _PeriodTrackerScreenState extends ConsumerState<PeriodTrackerScreen> {
                       const SizedBox(height: 28),
                       PeriodPhasesSection(currentPhase: currentPhase),
                       const SizedBox(height: 28),
-                      PeriodInsightsSection(logs: logsAsync.value ?? []),
+                      PeriodInsightsSection(logs: logsAsync.value ?? [], onViewLogs: _openLogsScreen),
                       if (currentPhase != null) ...[
                         CycleMoodSection(phase: currentPhase, isOwner: _isOwnTracker)
                       ]
@@ -182,58 +199,34 @@ class _PeriodTrackerScreenState extends ConsumerState<PeriodTrackerScreen> {
   }
 
   void _showLogPeriodSheet(BuildContext context) {
-    final settings = ref.read(periodTrackerStreamProvider(widget.userId)).value ?? const PeriodTrackerModel();
+    showPeriodLogSheet(context, ref: ref, userId: widget.userId);
+  }
+}
 
-    DateTime start = DateTime.now();
-    DateTime end = DateTime.now().add(Duration(days: settings.periodDuration - 1));
+class _LogsAction extends StatelessWidget {
+  final String userId;
+  final bool isOwnTracker;
+  final dynamic currentUser;
+  final VoidCallback onPressed;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(context).viewInsets.bottom + 40),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Log Period', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 24),
-              PeriodDatePickerTile(label: 'Start Date', date: start, onPick: (date) => setSheetState(() => start = date)),
-              const SizedBox(height: 16),
-              PeriodDatePickerTile(label: 'End Date', date: end, onPick: (date) => setSheetState(() => end = date)),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE91E8C),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: () async {
-                    if (end.isBefore(start)) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('End date cannot be before start date')),
-                        );
-                      }
-                      return;
-                    }
-                    final log = PeriodLogModel(id: '', startDate: start, endDate: end, createdAt: DateTime.now());
-                    await ref.read(firestoreServiceProvider).addPeriodLog(widget.userId, log);
-                    if (context.mounted) Navigator.pop(context);
-                  },
-                  child: const Text('Save Log'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  const _LogsAction({
+    required this.userId,
+    required this.isOwnTracker,
+    required this.currentUser,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isPartner = currentUser.partnerId == userId;
+    if (isOwnTracker || isPartner) {
+      return IconButton(
+        icon: const Icon(Icons.history_rounded),
+        tooltip: 'Period Logs',
+        onPressed: onPressed,
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
 
@@ -256,19 +249,11 @@ class _SettingsAction extends StatelessWidget {
     if (isOwnTracker || isPartner) {
       return IconButton(
         icon: const Icon(Icons.settings_outlined),
+        tooltip: 'Tracker Settings',
         onPressed: onPressed,
       );
     }
     return const SizedBox.shrink();
   }
 }
-
-// Providers
-final periodTrackerStreamProvider = StreamProvider.family<PeriodTrackerModel?, String>((ref, uid) {
-  return ref.watch(firestoreServiceProvider).periodTrackerStream(uid);
-});
-
-final periodLogsStreamProvider = StreamProvider.family<List<PeriodLogModel>, String>((ref, uid) {
-  return ref.watch(firestoreServiceProvider).periodLogsStream(uid);
-});
 

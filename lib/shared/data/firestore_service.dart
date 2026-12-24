@@ -25,6 +25,14 @@ final friendsStatusStreamProvider = StreamProvider.family<List<UserModel>, Strin
   return ref.watch(firestoreServiceProvider).friendsStatusStream(uid);
 });
 
+final periodTrackerStreamProvider = StreamProvider.family<PeriodTrackerModel?, String>((ref, uid) {
+  return ref.watch(firestoreServiceProvider).periodTrackerStream(uid);
+});
+
+final periodLogsStreamProvider = StreamProvider.family<List<PeriodLogModel>, String>((ref, uid) {
+  return ref.watch(firestoreServiceProvider).periodLogsStream(uid);
+});
+
 class FirestoreService {
   final _db = FirebaseFirestore.instance;
 
@@ -270,22 +278,53 @@ class FirestoreService {
         .map((snap) => snap.docs.map(PeriodLogModel.fromFirestore).toList());
   }
 
-  Future<void> addPeriodLog(String uid, PeriodLogModel log) async {
-    await _db.collection('users').doc(uid).collection('period_logs').add(log.toMap());
-    // Also update settings with the latest log if it's the most recent one
+  Future<void> _syncLatestPeriodToTracker(String uid) async {
+    final latestSnap = await _db
+        .collection('users')
+        .doc(uid)
+        .collection('period_logs')
+        .orderBy('startDate', descending: true)
+        .limit(1)
+        .get();
     final trackerDoc = await _db.collection('users').doc(uid).collection('period_tracker').doc('settings').get();
     final currentTracker = trackerDoc.exists ? PeriodTrackerModel.fromFirestore(trackerDoc) : const PeriodTrackerModel();
 
-    if (currentTracker.lastPeriodStart == null || log.startDate.isAfter(currentTracker.lastPeriodStart!)) {
+    if (latestSnap.docs.isEmpty) {
       await updatePeriodTracker(
         uid,
-        currentTracker.copyWith(lastPeriodStart: log.startDate, lastPeriodEnd: log.endDate),
+        PeriodTrackerModel(
+          lastPeriodStart: null,
+          lastPeriodEnd: null,
+          cycleLength: currentTracker.cycleLength,
+          periodDuration: currentTracker.periodDuration,
+        ),
       );
+      return;
     }
+
+    final latestLog = PeriodLogModel.fromFirestore(latestSnap.docs.first);
+    await updatePeriodTracker(
+      uid,
+      currentTracker.copyWith(lastPeriodStart: latestLog.startDate, lastPeriodEnd: latestLog.endDate),
+    );
+  }
+
+  Future<void> addPeriodLog(String uid, PeriodLogModel log) async {
+    await _db.collection('users').doc(uid).collection('period_logs').add(log.toMap());
+    await _syncLatestPeriodToTracker(uid);
+  }
+
+  Future<void> updatePeriodLog(String uid, PeriodLogModel log) async {
+    await _db.collection('users').doc(uid).collection('period_logs').doc(log.id).update({
+      'startDate': Timestamp.fromDate(log.startDate),
+      'endDate': Timestamp.fromDate(log.endDate),
+    });
+    await _syncLatestPeriodToTracker(uid);
   }
 
   Future<void> deletePeriodLog(String uid, String logId) async {
     await _db.collection('users').doc(uid).collection('period_logs').doc(logId).delete();
+    await _syncLatestPeriodToTracker(uid);
   }
 
   // ── Now Playing ───────────────────────────────────────────────────────────

@@ -102,6 +102,10 @@ class AuthService {
     await _syncUserToFirestore(cred.user!);
     return cred;
   }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
 }
 
 

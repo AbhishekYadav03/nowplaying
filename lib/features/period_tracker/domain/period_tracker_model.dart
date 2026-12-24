@@ -64,6 +64,26 @@ class PeriodLogModel {
     required this.createdAt,
   });
 
+  int get durationDays {
+    final start = DateTime(startDate.year, startDate.month, startDate.day);
+    final end = DateTime(endDate.year, endDate.month, endDate.day);
+    return end.difference(start).inDays + 1;
+  }
+
+  PeriodLogModel copyWith({
+    String? id,
+    DateTime? startDate,
+    DateTime? endDate,
+    DateTime? createdAt,
+  }) {
+    return PeriodLogModel(
+      id: id ?? this.id,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
   factory PeriodLogModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
     return PeriodLogModel(
